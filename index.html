@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Daily Budget</title>
+    <style>
+        :root { --primary: #2563eb; --secondary: #64748b; --success: #22c55e; --danger: #ef4444; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f1f5f9; margin: 0; padding: 15px; display: flex; justify-content: center; }
+        .card { background: white; padding: 20px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 100%; max-width: 450px; }
+        h2 { text-align: center; color: #1e293b; margin-bottom: 20px; }
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-size: 14px; font-weight: 600; color: var(--secondary); margin-bottom: 5px; }
+        input { width: 100%; padding: 12px; border: 1.5px solid #e2e8f0; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
+        button { width: 100%; padding: 12px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; transition: 0.3s; margin-top: 10px; }
+        .btn-start { background: var(--primary); color: white; }
+        .btn-add { background: var(--success); color: white; }
+        .btn-reset { background: #fee2e2; color: var(--danger); margin-top: 20px; font-size: 12px; }
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 20px 0; }
+        .stat-box { background: #f8fafc; padding: 12px; border-radius: 10px; border: 1px solid #e2e8f0; text-align: center; }
+        .stat-label { font-size: 11px; color: var(--secondary); text-transform: uppercase; letter-spacing: 0.5px; }
+        .stat-value { font-size: 18px; font-weight: 800; color: #1e293b; margin-top: 5px; }
+        .diff-text { grid-column: span 2; font-size: 13px; padding: 8px; border-radius: 6px; text-align: center; font-weight: 600; }
+        .history { margin-top: 20px; max-height: 200px; overflow-y: auto; border-top: 1px solid #eee; padding-top: 10px; }
+        .history-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f8fafc; font-size: 14px; }
+        .history-date { color: var(--secondary); }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>Budget Tracker Pro</h2>
+    
+    <div id="setup-section">
+        <div class="input-group">
+            <label>Total Budget</label>
+            <input type="number" id="totalAmount" placeholder="30000">
+        </div>
+        <div class="input-group">
+            <label>Fixed Costs (Rent/Bills)</label>
+            <input type="number" id="fixedExpenses" placeholder="10000">
+        </div>
+        <div class="input-group">
+            <label>Cycle End Date</label>
+            <input type="date" id="endDate">
+        </div>
+        <button class="btn-start" onclick="startCycle()">Start New Cycle</button>
+    </div>
+
+    <div id="tracking-section" style="display:none;">
+        <div class="stats-grid">
+            <div class="stat-box">
+                <div class="stat-label">Remaining Balance</div>
+                <div id="displayBalance" class="stat-value">0</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Days Remaining</div>
+                <div id="displayDays" class="stat-value">0</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Initial Daily</div>
+                <div id="displayInitialDaily" class="stat-value" style="color:var(--secondary)">0</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">New Daily</div>
+                <div id="displayCurrentDaily" class="stat-value" style="color:var(--primary)">0</div>
+            </div>
+            <div id="diffBox" class="diff-text">Difference: 0 /day</div>
+        </div>
+
+        <div class="input-group">
+            <label>Today's Expense</label>
+            <input type="number" id="spentToday" placeholder="Amount in Taka">
+            <button class="btn-add" onclick="addExpense()">Subtract Expense</button>
+        </div>
+
+        <div class="history" id="historyList">
+            <h4 style="margin:0 0 10px 0; font-size: 14px;">Recent History</h4>
+        </div>
+
+        <button class="btn-reset" onclick="resetApp()">End Cycle & Clear Data</button>
+    </div>
+</div>
+
+<script>
+    let appData = JSON.parse(localStorage.getItem('budgetData')) || null;
+
+    function save() {
+        localStorage.setItem('budgetData', JSON.stringify(appData));
+    }
+
+    function startCycle() {
+        const total = parseFloat(document.getElementById('totalAmount').value);
+        const fixed = parseFloat(document.getElementById('fixedExpenses').value) || 0;
+        const end = document.getElementById('endDate').value;
+
+        if(!total || !end) return alert("Fill all fields!");
+
+        const days = Math.ceil((new Date(end) - new Date()) / (1000 * 60 * 60 * 24)) || 1;
+        const remaining = total - fixed;
+
+        appData = {
+            balance: remaining,
+            initialDaily: remaining / days,
+            endDate: end,
+            history: []
+        };
+        save();
+        render();
+    }
+
+    function addExpense() {
+        const amount = parseFloat(document.getElementById('spentToday').value);
+        if(!amount) return;
+
+        appData.balance -= amount;
+        appData.history.unshift({
+            amount: amount,
+            date: new Date().toLocaleDateString('en-GB', {day: '2-digit', month: 'short'})
+        });
+        
+        document.getElementById('spentToday').value = '';
+        save();
+        render();
+    }
+
+    function render() {
+        if(!appData) {
+            document.getElementById('setup-section').style.display = 'block';
+            document.getElementById('tracking-section').style.display = 'none';
+            return;
+        }
+
+        document.getElementById('setup-section').style.display = 'none';
+        document.getElementById('tracking-section').style.display = 'block';
+
+        const days = Math.ceil((new Date(appData.endDate) - new Date()) / (1000 * 60 * 60 * 24)) || 1;
+        const currentDaily = appData.balance / days;
+        const diff = currentDaily - appData.initialDaily;
+
+        document.getElementById('displayBalance').innerText = '৳' + appData.balance.toFixed(0);
+        document.getElementById('displayDays').innerText = days;
+        document.getElementById('displayInitialDaily').innerText = '৳' + appData.initialDaily.toFixed(0);
+        document.getElementById('displayCurrentDaily').innerText = '৳' + currentDaily.toFixed(0);
+        
+        const diffBox = document.getElementById('diffBox');
+        diffBox.innerText = `Daily Change: ${diff >= 0 ? '+' : ''}${diff.toFixed(0)} /day`;
+        diffBox.style.background = diff >= 0 ? "#dcfce7" : "#fee2e2";
+        diffBox.style.color = diff >= 0 ? "var(--success)" : "var(--danger)";
+
+        const historyList = document.getElementById('historyList');
+        historyList.innerHTML = '<h4 style="margin:0 0 10px 0; font-size: 14px;">Recent History</h4>';
+        appData.history.forEach(item => {
+            historyList.innerHTML += `
+                <div class="history-item">
+                    <span class="history-date">${item.date}</span>
+                    <span style="font-weight:bold">- ৳${item.amount}</span>
+                </div>`;
+        });
+    }
+
+    function resetApp() {
+        if(confirm("Are you sure? This will delete all current data.")) {
+            localStorage.removeItem('budgetData');
+            appData = null;
+            location.reload();
+        }
+    }
+
+    // Initial Load
+    render();
+</script>
+</body>
+</html>
